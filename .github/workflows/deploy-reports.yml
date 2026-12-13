@@ -1,0 +1,43 @@
+name: Deploy Appium Reports to GitHub Pages
+
+on:
+  workflow_run:
+    workflows: ["Android Appium E2E CI/CD"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Prepare GitHub Pages Directory
+        run: |
+          mkdir -p public-reports/reports/latest
+          mkdir -p public-reports/reports/history/build-${{ github.run_number }}
+          cp -r "Test Results/HTML/"* public-reports/reports/latest/ || true
+          cp -r "Test Results/Summary/"* public-reports/reports/latest/ || true
+          cp -r public-reports/reports/latest/* public-reports/reports/history/build-${{ github.run_number }}/ || true
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public-reports
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
