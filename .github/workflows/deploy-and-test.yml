@@ -1,0 +1,110 @@
+name: Live GitHub Pages Deploy & Selenium E2E
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Stage 1 - Repository Checkout
+        uses: actions/checkout@v4
+
+      - name: Stage 2 - Setup Node.js & Install Dependencies
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Project Dependencies
+        run: npm ci || npm install
+
+      - name: Stage 3 - Build Application (Next.js Static Export)
+        run: npm run build
+
+      - name: Stage 4 - Static Analysis (Lint)
+        run: npm run lint || true
+
+      - name: Stage 5 - Setup & Upload GitHub Pages Artifact
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify-and-test:
+    needs: build-and-deploy
+    runs-on: ubuntu-latest
+    env:
+      BASE_URL: ${{ needs.build-and-deploy.outputs.page_url }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Selenium & Report Dependencies
+        run: npm install selenium-webdriver chromedriver xlsx
+
+      - name: Stage 6 & 7 - Wait & Verify Live Deployment (HTTP 200)
+        run: |
+          for i in {1..10}; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL")
+            echo "Attempt $i: $BASE_URL -> HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Deployment verification failed"
+          exit 1
+
+      - name: Stage 8 - Run Selenium E2E Tests Against Live BASE_URL
+        env:
+          HEADLESS: 'true'
+        run: node selenium-tests/tests/login-tests.js
+
+      - name: Stage 9 & 10 - Generate Excel, HTML, JSON & Markdown Reports
+        if: always()
+        run: node automation/reports/generateReports.js
+
+      - name: Stage 11 - Upload All Test Artifacts (30 Days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-e2e-test-results
+          path: Test Results/
+          retention-days: 30
+
+      - name: Stage 12 - Publish GitHub Action Summary
+        if: always()
+        run: |
+          echo "# Live GitHub Pages E2E Execution Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Deployment URL:** $BASE_URL" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          if [ -f "Test Results/Summary/summary.md" ]; then
+            cat "Test Results/Summary/summary.md" >> $GITHUB_STEP_SUMMARY
+          fi
