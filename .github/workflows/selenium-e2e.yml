@@ -8,8 +8,16 @@ on:
   workflow_dispatch:
 
 jobs:
-  selenium-e2e:
+  selenium-e2e-matrix:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - login-ui-tests
+          - auth-route-guard-tests
+          - security-validation-tests
+          - full-e2e-login-tests
 
     steps:
       - name: Checkout repository
@@ -23,8 +31,19 @@ jobs:
       - name: Install Selenium WebDriver & Chromedriver
         run: npm install selenium-webdriver chromedriver
 
-      - name: Run Selenium E2E Login Tests
+      - name: Run ${{ matrix.suite }}
         env:
           BASE_URL: https://dsams-attendance-system.vercel.app
           HEADLESS: 'true'
+          TEST_SUITE: ${{ matrix.suite }}
         run: node login-tests.js
+
+      - name: Upload Excel Test Reports as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsams-test-reports-${{ matrix.suite }}
+          path: |
+            *.xlsx
+            selenium-tests/*.xlsx
+          retention-days: 30
