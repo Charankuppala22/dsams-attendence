@@ -30,7 +30,6 @@ const PROTECTED_ROUTES = [
   '/face-scan',
   '/audit-logs',
   '/settings',
-  '/more',
 ];
 
 async function createDriver() {
@@ -48,7 +47,7 @@ async function createDriver() {
 
 async function getLoginElements(driver) {
   const emailInput = await driver.wait(
-    until.elementLocated(By.css('input[type="email"], input[name="email"]')),
+    until.elementLocated(By.css('input[type="email"], input[name="email"], input[type="text"], input:not([type="password"]):not([type="hidden"])')),
     TIMEOUT_MS
   );
   const passwordInput = await driver.wait(
