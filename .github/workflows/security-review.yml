@@ -1,0 +1,71 @@
+name: Security Review & DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  security-review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Backend Technology
+        id: detect
+        run: |
+          if [ -f "package.json" ]; then
+            echo "stack=nodejs" >> $GITHUB_OUTPUT
+          elif [ -f "pom.xml" ] || [ -f "build.gradle" ]; then
+            echo "stack=java" >> $GITHUB_OUTPUT
+          elif [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; then
+            echo "stack=python" >> $GITHUB_OUTPUT
+          elif [ -f "go.mod" ]; then
+            echo "stack=go" >> $GITHUB_OUTPUT
+          else
+            echo "stack=generic" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run Semgrep SAST
+        uses: returntocorp/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: p/security-audit
+
+      - name: Run Trivy Vulnerability & Secret Scan (Fail on Critical)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '1'
+          severity: 'CRITICAL'
+
+      - name: Upload Security Reports as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-review-reports
+          path: |
+            *.md
+            *.xlsx
+            Vulnerability Test Results/
+          retention-days: 30
+
+      - name: Publish GitHub Action Summary
+        if: always()
+        run: |
+          echo "## Security Review Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Detected Stack:** ${{ steps.detect.outputs.stack }}" >> $GITHUB_STEP_SUMMARY
+          if [ -f "executive-summary.md" ]; then
+            cat "executive-summary.md" >> $GITHUB_STEP_SUMMARY
+          elif [ -f "Vulnerability Test Results/executive-summary.md" ]; then
+            cat "Vulnerability Test Results/executive-summary.md" >> $GITHUB_STEP_SUMMARY
+          fi
