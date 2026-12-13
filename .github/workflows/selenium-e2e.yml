@@ -1,0 +1,30 @@
+name: DSAMS Selenium E2E Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  selenium-e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Selenium WebDriver & Chromedriver
+        run: npm install selenium-webdriver chromedriver
+
+      - name: Run Selenium E2E Login Tests
+        env:
+          BASE_URL: https://dsams-attendance-system.vercel.app
+          HEADLESS: 'true'
+        run: node login-tests.js
