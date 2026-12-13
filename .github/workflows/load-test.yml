@@ -1,0 +1,19 @@
+name: DSAMS Baseline Load Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run k6 Baseline Load Test (100 VUs, 1m)
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: load-tests/baseline-load-test.js
+        env:
+          BASE_URL: https://dsams-attendance-system.vercel.app
